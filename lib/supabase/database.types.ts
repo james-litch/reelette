@@ -18,6 +18,7 @@ export type Database = {
           release_year: number | null
           requestor_name: string
           room_id: string
+          tags: string[]
           title: string
           tmdb_id: number
           watched_at: string | null
@@ -31,6 +32,7 @@ export type Database = {
           release_year?: number | null
           requestor_name: string
           room_id: string
+          tags?: string[]
           title: string
           tmdb_id: number
           watched_at?: string | null
@@ -43,6 +45,7 @@ export type Database = {
           release_year?: number | null
           requestor_name?: string
           room_id?: string
+          tags?: string[]
           title?: string
           tmdb_id?: number
           watched_at?: string | null
@@ -161,6 +164,12 @@ export type Database = {
           is_owner: boolean
           name: string
           user_id: string
+        }[]
+      }
+      get_room_request_tags: {
+        Args: { room_id: string }
+        Returns: {
+          name: string
         }[]
       }
       get_room_requestors: {

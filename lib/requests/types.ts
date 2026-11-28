@@ -10,5 +10,6 @@ export type RequestActionResult =
 export type CreateRequestState = {
   error?: string
   requestorError?: string
+  tagsError?: string
   success?: boolean
 }

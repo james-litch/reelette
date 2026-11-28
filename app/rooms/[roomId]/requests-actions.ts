@@ -39,6 +39,26 @@ export async function getRequestors(roomId: string): Promise<{
   }
 }
 
+export async function getRequestTags(roomId: string): Promise<string[]> {
+  if (typeof roomId !== "string" || !isRoomId(roomId)) return []
+
+  try {
+    const supabase = await createClient({ canWriteCookies: true })
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser()
+    if (authError || !user) return []
+
+    const { data, error } = await supabase.rpc("get_room_request_tags", {
+      room_id: roomId,
+    })
+    return error ? [] : data.map(({ name }) => name)
+  } catch {
+    return []
+  }
+}
+
 export async function createRequest(
   roomId: string,
   movieId: number,
@@ -62,6 +82,16 @@ export async function createRequest(
     return {
       requestorError: `Use ${REQUESTOR_NAME_MAX_LENGTH} characters or fewer.`,
     }
+  }
+
+  const tags = new Map<string, string>()
+  for (const value of formData.getAll("tags")) {
+    if (typeof value !== "string" || value.includes("\0")) {
+      return { tagsError: "Enter tags as text." }
+    }
+    const tag = value.trim()
+    const key = tag.toLowerCase()
+    if (tag && !tags.has(key)) tags.set(key, tag)
   }
 
   try {
@@ -91,6 +121,7 @@ export async function createRequest(
       genres: movie.genres.map(({ name }) => name),
       release_year: year ? Number(year) : null,
       requestor_name: requestor,
+      tags: [...tags.values()],
     })
     if (error) return failure
   } catch {

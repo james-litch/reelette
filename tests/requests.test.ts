@@ -103,6 +103,7 @@ describe("creating movie requests", () => {
       release_year: 2014,
       genres: ["Science Fiction"],
       requestor_name: "Jamie",
+      tags: [],
     })
     expect(mocks.revalidatePath).toHaveBeenCalledWith(`/rooms/${roomId}`)
   })
@@ -116,6 +117,17 @@ describe("creating movie requests", () => {
       expect(mocks.insert).not.toHaveBeenCalled()
     }
   )
+
+  it("saves tags in selection order after trimming and deduplicating them", async () => {
+    const data = form()
+    for (const tag of [" Halloween ", "Christmas", "halloween", "  "]) {
+      data.append("tags", tag)
+    }
+    expect(await createRequest(roomId, 1, {}, data)).toEqual({ success: true })
+    expect(mocks.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ tags: ["Halloween", "Christmas"] })
+    )
+  })
 
   it("rejects missing or file requestor values", async () => {
     const data = new FormData()
