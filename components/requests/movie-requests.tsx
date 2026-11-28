@@ -43,17 +43,22 @@ export function MovieRequests({
   const randomButtonRef = useRef<HTMLButtonElement>(null)
   const [selectedRequestors, setSelectedRequestors] = useState<string[]>([])
   const [selectedGenres, setSelectedGenres] = useState<string[]>([])
+  const [selectedTags, setSelectedTags] = useState<string[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const requestors = filterOptions(
     requests.map((request) => request.requestor_name)
   )
   const genres = filterOptions(requests.flatMap((request) => request.genres))
+  const tags = filterOptions(requests.flatMap((request) => request.tags))
   // A saved filter may disappear when its last request is watched or deleted.
   const activeRequestors = selectedRequestors.filter((name) =>
     requestors.some(({ value }) => value === name)
   )
   const activeGenres = selectedGenres.filter((name) =>
     genres.some(({ value }) => value === name)
+  )
+  const activeTags = selectedTags.filter((tag) =>
+    tags.some(({ value }) => value === tag)
   )
   const filtered = requests.filter(
     (request) =>
@@ -64,6 +69,10 @@ export function MovieRequests({
       (!activeGenres.length ||
         request.genres.some((name) =>
           activeGenres.includes(name.trim().toLowerCase())
+        )) &&
+      (!activeTags.length ||
+        request.tags.some((tag) =>
+          activeTags.includes(tag.trim().toLowerCase())
         ))
   )
   const eligible = randomError
@@ -88,12 +97,13 @@ export function MovieRequests({
   function clearFilters() {
     setSelectedRequestors([])
     setSelectedGenres([])
+    setSelectedTags([])
   }
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end gap-3">
-        <FieldGroup className="grid w-full min-w-0 grid-cols-2 gap-3 sm:w-96 sm:max-w-full">
+        <FieldGroup className="grid w-full min-w-0 grid-cols-2 gap-3 sm:w-120 sm:max-w-full sm:grid-cols-3">
           <CheckboxFilter
             id={`${id}-requestor`}
             label="Filter by requestor"
@@ -109,6 +119,14 @@ export function MovieRequests({
             options={genres}
             selected={activeGenres}
             onChange={setSelectedGenres}
+          />
+          <CheckboxFilter
+            id={`${id}-tags`}
+            label="Filter by tags"
+            noun="tags"
+            options={tags}
+            selected={activeTags}
+            onChange={setSelectedTags}
           />
         </FieldGroup>
         <Button
@@ -152,7 +170,7 @@ export function MovieRequests({
           <EmptyHeader>
             <EmptyTitle>No matching requests</EmptyTitle>
             <EmptyDescription>
-              Try a different requestor or genre to find a movie.
+              Try different filters to find a movie.
             </EmptyDescription>
           </EmptyHeader>
           <Button variant="outline" onClick={clearFilters}>
