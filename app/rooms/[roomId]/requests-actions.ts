@@ -1,6 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { z } from "zod"
 
 import { isRoomId } from "@/lib/rooms/types"
 import {
@@ -11,6 +12,42 @@ import {
 import { createClient } from "@/lib/supabase/server"
 import { getMovie } from "@/lib/tmdb/movie"
 
+const uuidSchema = z.string().refine(isRoomId)
+const createRequestIdsSchema = z.object({
+  roomId: uuidSchema,
+  movieId: z.int32().positive(),
+})
+const requestIdsSchema = z.object({
+  roomId: uuidSchema,
+  requestId: uuidSchema,
+})
+
+const requestorRequired = "Enter a requestor name."
+const invalidTag = "Enter tags as text."
+const tagSchema = z
+  .string({ error: invalidTag })
+  .refine((tag) => !tag.includes("\0"), invalidTag)
+  .trim()
+
+const requestFieldsSchema = z.object({
+  requestor_name: z
+    .string({ error: requestorRequired })
+    .trim()
+    .min(1, requestorRequired)
+    .max(
+      REQUESTOR_NAME_MAX_LENGTH,
+      `Use ${REQUESTOR_NAME_MAX_LENGTH} characters or fewer.`
+    ),
+  tags: z.array(tagSchema).transform((tags) => {
+    const uniqueTags = new Map<string, string>()
+    for (const tag of tags) {
+      const key = tag.toLowerCase()
+      if (tag && !uniqueTags.has(key)) uniqueTags.set(key, tag)
+    }
+    return [...uniqueTags.values()]
+  }),
+})
+
 export async function getRequestors(roomId: string): Promise<{
   names: string[]
   error?: string
@@ -20,7 +57,7 @@ export async function getRequestors(roomId: string): Promise<{
     error:
       "Previous requestor names couldn’t be loaded. You can still enter a name.",
   }
-  if (typeof roomId !== "string" || !isRoomId(roomId)) return failure
+  if (!uuidSchema.safeParse(roomId).success) return failure
 
   try {
     const supabase = await createClient({ canWriteCookies: true })
@@ -40,7 +77,7 @@ export async function getRequestors(roomId: string): Promise<{
 }
 
 export async function getRequestTags(roomId: string): Promise<string[]> {
-  if (typeof roomId !== "string" || !isRoomId(roomId)) return []
+  if (!uuidSchema.safeParse(roomId).success) return []
 
   try {
     const supabase = await createClient({ canWriteCookies: true })
@@ -60,26 +97,17 @@ export async function getRequestTags(roomId: string): Promise<string[]> {
 }
 
 function parseRequestFields(formData: FormData) {
-  const value = formData.get("requestor")
-  const requestor = typeof value === "string" ? value.trim() : ""
-  if (!requestor) return { requestorError: "Enter a requestor name." }
-  if (Array.from(requestor).length > REQUESTOR_NAME_MAX_LENGTH) {
-    return {
-      requestorError: `Use ${REQUESTOR_NAME_MAX_LENGTH} characters or fewer.`,
-    }
-  }
+  const result = requestFieldsSchema.safeParse({
+    requestor_name: formData.get("requestor"),
+    tags: formData.getAll("tags"),
+  })
+  if (result.success) return { fields: result.data }
 
-  const tags = new Map<string, string>()
-  for (const value of formData.getAll("tags")) {
-    if (typeof value !== "string" || value.includes("\0")) {
-      return { tagsError: "Enter tags as text." }
-    }
-    const tag = value.trim()
-    const key = tag.toLowerCase()
-    if (tag && !tags.has(key)) tags.set(key, tag)
+  const { fieldErrors } = z.flattenError(result.error)
+  if (fieldErrors.requestor_name) {
+    return { requestorError: fieldErrors.requestor_name[0] }
   }
-
-  return { fields: { requestor_name: requestor, tags: [...tags.values()] } }
+  return { tagsError: fieldErrors.tags?.[0] }
 }
 
 export async function createRequest(
@@ -89,13 +117,7 @@ export async function createRequest(
   formData: FormData
 ): Promise<RequestFormState> {
   const failure = { error: "We couldn’t save your request. Please try again." }
-  if (
-    typeof roomId !== "string" ||
-    !isRoomId(roomId) ||
-    !Number.isSafeInteger(movieId) ||
-    movieId < 1 ||
-    movieId > 2_147_483_647
-  )
+  if (!createRequestIdsSchema.safeParse({ roomId, movieId }).success)
     return failure
 
   const { fields, ...errors } = parseRequestFields(formData)
@@ -145,13 +167,7 @@ export async function updateRequest(
   formData: FormData
 ): Promise<RequestFormState> {
   const failure = { error: "We couldn’t save your request. Please try again." }
-  if (
-    typeof roomId !== "string" ||
-    !isRoomId(roomId) ||
-    typeof requestId !== "string" ||
-    !isRoomId(requestId)
-  )
-    return failure
+  if (!requestIdsSchema.safeParse({ roomId, requestId }).success) return failure
 
   const { fields, ...errors } = parseRequestFields(formData)
   if (!fields) return errors
@@ -195,13 +211,7 @@ async function manageRequest(
         ? "We couldn’t mark this movie as watched. Please try again."
         : "We couldn’t delete this request. Please try again.",
   }
-  if (
-    typeof roomId !== "string" ||
-    !isRoomId(roomId) ||
-    typeof requestId !== "string" ||
-    !isRoomId(requestId)
-  )
-    return failure
+  if (!requestIdsSchema.safeParse({ roomId, requestId }).success) return failure
 
   try {
     const supabase = await createClient({ canWriteCookies: true })
