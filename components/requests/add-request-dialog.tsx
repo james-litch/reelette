@@ -6,6 +6,7 @@ import type { Genre, Movie } from "tmdb-ts"
 
 import { createRequest } from "@/app/rooms/[roomId]/requests-actions"
 import { MoviePoster } from "@/components/movies/movie-poster"
+import { RequestTagsField } from "@/components/requests/request-tags-field"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -174,6 +175,12 @@ export function AddRequestDialog({
                 </FieldError>
               )}
             </Field>
+            <RequestTagsField
+              key={roomId}
+              roomId={roomId}
+              disabled={pending}
+              error={state.tagsError}
+            />
           </FieldGroup>
           {state.error && <FieldError role="alert">{state.error}</FieldError>}
           <DialogFooter>

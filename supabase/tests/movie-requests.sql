@@ -14,17 +14,18 @@ insert into public.rooms (id, owner_id, name) values
   (current_setting('test.room')::uuid, current_setting('test.owner')::uuid, 'Friday'),
   (current_setting('test.second_room')::uuid, current_setting('test.owner')::uuid, 'Saturday'),
   (current_setting('test.other_room')::uuid, current_setting('test.other_owner')::uuid, 'Private');
-insert into public.movie_requests (room_id, tmdb_id, title, requestor_name) values
-  (current_setting('test.other_room')::uuid, 1, 'Private movie', 'Secret requestor');
+insert into public.movie_requests (room_id, tmdb_id, title, requestor_name, tags) values
+  (current_setting('test.other_room')::uuid, 1, 'Private movie', 'Secret requestor', array['Private tag']);
 
 set local role authenticated;
 select set_config('request.jwt.claims', json_build_object(
   'sub', current_setting('test.owner'), 'role', 'authenticated'
 )::text, true);
 
+insert into public.movie_requests (room_id, tmdb_id, title, requestor_name, tags) values
+  (current_setting('test.room')::uuid, 157336, 'Interstellar', 'Jamie', array['Christmas', 'Halloween']),
+  (current_setting('test.room')::uuid, 2, 'Another movie', 'jamie', array['christmas']);
 insert into public.movie_requests (room_id, tmdb_id, title, requestor_name) values
-  (current_setting('test.room')::uuid, 157336, 'Interstellar', 'Jamie'),
-  (current_setting('test.room')::uuid, 2, 'Another movie', 'jamie'),
   (current_setting('test.second_room')::uuid, 3, 'Saturday movie', 'Alex');
 
 do $$
@@ -37,6 +38,18 @@ begin
   end if;
   if exists (select 1 from public.get_room_requestors(current_setting('test.other_room')::uuid)) then
     raise exception 'Names in another owner''s room must not be visible';
+  end if;
+  if (select tags from public.movie_requests where tmdb_id = 3) is distinct from array[]::text[] then
+    raise exception 'Requests without tags must use an empty array';
+  end if;
+  if (select count(*) from public.get_room_request_tags(current_setting('test.room')::uuid)) <> 2 then
+    raise exception 'Room tags must be deduplicated ignoring case';
+  end if;
+  if exists (select 1 from public.get_room_request_tags(current_setting('test.second_room')::uuid)) then
+    raise exception 'Tags must be scoped to one room';
+  end if;
+  if exists (select 1 from public.get_room_request_tags(current_setting('test.other_room')::uuid)) then
+    raise exception 'Tags in another owner''s room must not be visible';
   end if;
   begin
     insert into public.movie_requests (room_id, tmdb_id, title, requestor_name)
@@ -108,6 +121,11 @@ begin
   begin
     perform 1 from public.get_room_requestors(current_setting('test.room')::uuid);
     raise exception 'Anonymous name lookups should fail';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform 1 from public.get_room_request_tags(current_setting('test.room')::uuid);
+    raise exception 'Anonymous tag lookups should fail';
   exception when insufficient_privilege then null;
   end;
   begin

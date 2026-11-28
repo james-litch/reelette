@@ -30,6 +30,7 @@ const requests: MovieRequest[] = [
     title: "Interstellar",
     poster_path: null,
     genres: ["Science Fiction", "Drama"],
+    tags: [],
     release_year: 2014,
     requestor_name: "Jamie",
     created_at: "2026-11-05T12:00:00Z",
@@ -42,6 +43,7 @@ const requests: MovieRequest[] = [
     title: "Barbie",
     poster_path: null,
     genres: ["Comedy"],
+    tags: [],
     release_year: 2023,
     requestor_name: "Alex",
     created_at: "2026-11-05T11:00:00Z",
@@ -54,6 +56,7 @@ const requests: MovieRequest[] = [
     title: "Dune",
     poster_path: null,
     genres: ["Science Fiction"],
+    tags: [],
     release_year: 2021,
     requestor_name: "jamie",
     created_at: "2026-11-05T10:00:00Z",
@@ -256,6 +259,42 @@ describe("request filters and random movie choice", () => {
     expect(titles()).toEqual(["Interstellar (2014)"])
     await selectFilter("Filter by requestor", "All requestors")
     await selectFilter("Filter by genre", "All genres")
+    expect(titles()).toHaveLength(3)
+  })
+
+  it("matches any selected tag and applies tags to the list and random picks alongside other filters", async () => {
+    render(
+      <MovieRequests
+        requests={[
+          { ...requests[0], tags: ["Christmas"] },
+          { ...requests[1], tags: ["Halloween"] },
+          { ...requests[2], tags: [" christmas ", "Halloween"] },
+        ]}
+      />
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Filter by tags" }))
+    const christmas = await screen.findByRole("menuitemcheckbox", {
+      name: "Christmas",
+    })
+    expect(screen.getAllByRole("menuitemcheckbox")).toHaveLength(3)
+    fireEvent.click(christmas)
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" })
+    expect(titles()).toEqual(["Interstellar (2014)", "Dune (2021)"])
+    await selectFilter("Filter by tags", "Halloween")
+    expect(titles()).toHaveLength(3)
+
+    await selectFilter("Filter by requestor", "Jamie")
+    expect(titles()).toEqual(["Interstellar (2014)", "Dune (2021)"])
+    await selectFilter("Filter by tags", "Christmas")
+    expect(titles()).toEqual(["Dune (2021)"])
+    fireEvent.click(screen.getByRole("button", { name: "Randomise movie" }))
+    const dialog = within(await screen.findByRole("dialog"))
+    expect(dialog.getByRole("heading", { name: "Dune (2021)" })).toBeDefined()
+    fireEvent.click(dialog.getByRole("button", { name: "Close" }))
+
+    await selectFilter("Filter by genre", "Drama")
+    expect(screen.getByText("No matching requests")).toBeDefined()
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }))
     expect(titles()).toHaveLength(3)
   })
 
