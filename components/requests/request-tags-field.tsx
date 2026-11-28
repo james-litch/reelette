@@ -24,17 +24,19 @@ import {
 
 export function RequestTagsField({
   roomId,
+  initialTags = [],
   disabled,
   error,
 }: {
   roomId: string
+  initialTags?: string[]
   disabled: boolean
   error?: string
 }) {
   const id = useId()
   const anchor = useComboboxAnchor()
   const [suggestions, setSuggestions] = useState<string[]>([])
-  const [tags, setTags] = useState<string[]>([])
+  const [tags, setTags] = useState(initialTags)
   const [query, setQuery] = useState("")
 
   useEffect(() => {

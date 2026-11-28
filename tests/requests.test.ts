@@ -30,6 +30,7 @@ import {
   getRequestors,
   markRequestWatched,
   deleteRequest,
+  updateRequest,
 } from "@/app/rooms/[roomId]/requests-actions"
 import { getRequests } from "@/lib/requests/queries"
 
@@ -269,6 +270,11 @@ describe("reading requests and requestors", () => {
 describe.each([
   ["watch", markRequestWatched],
   ["delete", deleteRequest],
+  [
+    "edit",
+    (roomId: string, requestId: string) =>
+      updateRequest(roomId, requestId, {}, form()),
+  ],
 ] as const)("managing requests: %s", (action, run) => {
   const requestId = "22222222-2222-4222-8222-222222222222"
 
@@ -282,9 +288,15 @@ describe.each([
       })
       expect(mocks.is).toHaveBeenCalledWith("watched_at", null)
       expect(mocks.delete).not.toHaveBeenCalled()
-    } else {
+    } else if (action === "delete") {
       expect(mocks.delete).toHaveBeenCalledOnce()
       expect(mocks.update).not.toHaveBeenCalled()
+    } else {
+      expect(mocks.update).toHaveBeenCalledWith({
+        requestor_name: "Jamie",
+        tags: [],
+      })
+      expect(mocks.getMovie).not.toHaveBeenCalled()
     }
     expect(mocks.revalidatePath).toHaveBeenCalledWith(`/rooms/${roomId}`)
     expect(mocks.revalidatePath).toHaveBeenCalledWith(
@@ -329,5 +341,30 @@ describe.each([
     mocks.createClient.mockRejectedValueOnce(new Error("private"))
     expect(await run(roomId, requestId)).toEqual(result)
     expect(mocks.revalidatePath).not.toHaveBeenCalled()
+  })
+})
+
+it("validates edited fields and saves only the requestor and tags", async () => {
+  const requestId = "22222222-2222-4222-8222-222222222222"
+  const data = form("  ")
+  expect(await updateRequest(roomId, requestId, {}, data)).toHaveProperty(
+    "requestorError"
+  )
+  data.set("requestor", " Cameron ")
+  data.set("tags", "invalid\0tag")
+  expect(await updateRequest(roomId, requestId, {}, data)).toHaveProperty(
+    "tagsError"
+  )
+  expect(mocks.update).not.toHaveBeenCalled()
+
+  data.set("tags", " Christmas ")
+  data.append("tags", "christmas")
+  data.set("title", "Forged movie")
+  expect(await updateRequest(roomId, requestId, {}, data)).toEqual({
+    success: true,
+  })
+  expect(mocks.update).toHaveBeenCalledExactlyOnceWith({
+    requestor_name: "Cameron",
+    tags: ["Christmas"],
   })
 })

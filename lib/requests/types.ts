@@ -7,7 +7,7 @@ export type MovieRequest = Tables<"movie_requests">
 export type RequestActionResult =
   { success: true; error?: never } | { error: string }
 
-export type CreateRequestState = {
+export type RequestFormState = {
   error?: string
   requestorError?: string
   tagsError?: string

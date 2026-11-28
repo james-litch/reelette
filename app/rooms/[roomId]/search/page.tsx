@@ -8,6 +8,7 @@ import type { Movie } from "tmdb-ts"
 
 import { MovieSearchResultItem } from "@/components/movies/movie-search-result-item"
 import { AddRequestDialog } from "@/components/requests/add-request-dialog"
+import { useRequestors } from "@/components/requests/use-requestors"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   Empty,
@@ -31,7 +32,6 @@ import {
 import { MOVIE_SEARCH_MAX_LENGTH } from "@/lib/movies/types"
 
 import { useMovieSearch } from "./use-movie-search"
-import { useRequestors } from "./use-requestors"
 
 export default function RoomSearchPage() {
   const { roomId } = useParams<{ roomId: string }>()
