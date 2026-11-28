@@ -75,9 +75,17 @@ begin
     raise exception 'Long names should fail';
   exception when check_violation then null;
   end;
+  update public.movie_requests set requestor_name = 'Changed', tags = array['Film night']
+    where room_id = current_setting('test.room')::uuid and tmdb_id = 157336;
+  if not found then raise exception 'Owner must be able to edit the requestor and tags'; end if;
+  if not exists (select 1 from public.movie_requests where tmdb_id = 157336
+    and title = 'Interstellar' and requestor_name = 'Changed' and tags = array['Film night']
+    and watched_at is null) then
+    raise exception 'Editing must preserve the movie and watched status';
+  end if;
   begin
-    update public.movie_requests set requestor_name = 'Changed';
-    raise exception 'Updates should not be granted';
+    update public.movie_requests set title = 'Changed';
+    raise exception 'Editing movie metadata must not be granted';
   exception when insufficient_privilege then null;
   end;
   begin
@@ -89,6 +97,9 @@ begin
   update public.movie_requests set watched_at = now()
     where room_id = current_setting('test.other_room')::uuid;
   if found then raise exception 'Must not mark another owner''s movie watched'; end if;
+  update public.movie_requests set requestor_name = 'Changed', tags = '{}'
+    where room_id = current_setting('test.other_room')::uuid;
+  if found then raise exception 'Must not edit another owner''s movie request'; end if;
   delete from public.movie_requests where room_id = current_setting('test.other_room')::uuid;
   if found then raise exception 'Must not delete another owner''s movie'; end if;
 

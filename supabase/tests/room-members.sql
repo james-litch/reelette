@@ -86,6 +86,9 @@ begin
   if not exists (select 1 from public.get_room_requestors(current_setting('test.room')::uuid) where name = 'Owner') then
     raise exception 'Members should see previous requestors';
   end if;
+  update public.movie_requests set requestor_name = 'Updated by member', tags = array['Movie night']
+    where room_id = current_setting('test.room')::uuid;
+  if not found then raise exception 'Members should edit requests in their room'; end if;
   delete from public.movie_requests where room_id = current_setting('test.room')::uuid;
   if not found then raise exception 'Members should delete other people''s movie requests'; end if;
   insert into public.movie_requests (room_id, tmdb_id, title, requestor_name)
@@ -224,6 +227,9 @@ begin
   if found then raise exception 'Removed members must not rename rooms'; end if;
   update public.movie_requests set watched_at = now() where room_id = current_setting('test.room')::uuid;
   if found then raise exception 'Removed members must not mark movies watched'; end if;
+  update public.movie_requests set requestor_name = 'Forbidden', tags = '{}'
+    where room_id = current_setting('test.room')::uuid;
+  if found then raise exception 'Removed members must not edit previous room requests'; end if;
   delete from public.movie_requests where room_id = current_setting('test.room')::uuid;
   if found then raise exception 'Removed members must not delete movies'; end if;
   begin

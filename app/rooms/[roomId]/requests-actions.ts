@@ -5,8 +5,8 @@ import { revalidatePath } from "next/cache"
 import { isRoomId } from "@/lib/rooms/types"
 import {
   REQUESTOR_NAME_MAX_LENGTH,
-  type CreateRequestState,
   type RequestActionResult,
+  type RequestFormState,
 } from "@/lib/requests/types"
 import { createClient } from "@/lib/supabase/server"
 import { getMovie } from "@/lib/tmdb/movie"
@@ -59,22 +59,7 @@ export async function getRequestTags(roomId: string): Promise<string[]> {
   }
 }
 
-export async function createRequest(
-  roomId: string,
-  movieId: number,
-  _previousState: CreateRequestState,
-  formData: FormData
-): Promise<CreateRequestState> {
-  const failure = { error: "We couldn’t save your request. Please try again." }
-  if (
-    typeof roomId !== "string" ||
-    !isRoomId(roomId) ||
-    !Number.isSafeInteger(movieId) ||
-    movieId < 1 ||
-    movieId > 2_147_483_647
-  )
-    return failure
-
+function parseRequestFields(formData: FormData) {
   const value = formData.get("requestor")
   const requestor = typeof value === "string" ? value.trim() : ""
   if (!requestor) return { requestorError: "Enter a requestor name." }
@@ -93,6 +78,28 @@ export async function createRequest(
     const key = tag.toLowerCase()
     if (tag && !tags.has(key)) tags.set(key, tag)
   }
+
+  return { fields: { requestor_name: requestor, tags: [...tags.values()] } }
+}
+
+export async function createRequest(
+  roomId: string,
+  movieId: number,
+  _previousState: RequestFormState,
+  formData: FormData
+): Promise<RequestFormState> {
+  const failure = { error: "We couldn’t save your request. Please try again." }
+  if (
+    typeof roomId !== "string" ||
+    !isRoomId(roomId) ||
+    !Number.isSafeInteger(movieId) ||
+    movieId < 1 ||
+    movieId > 2_147_483_647
+  )
+    return failure
+
+  const { fields, ...errors } = parseRequestFields(formData)
+  if (!fields) return errors
 
   try {
     const supabase = await createClient({ canWriteCookies: true })
@@ -120,8 +127,7 @@ export async function createRequest(
       poster_path: movie.poster_path || null,
       genres: movie.genres.map(({ name }) => name),
       release_year: year ? Number(year) : null,
-      requestor_name: requestor,
-      tags: [...tags.values()],
+      ...fields,
     })
     if (error) return failure
   } catch {
@@ -129,6 +135,52 @@ export async function createRequest(
   }
 
   revalidatePath(`/rooms/${roomId}`)
+  return { success: true }
+}
+
+export async function updateRequest(
+  roomId: string,
+  requestId: string,
+  _previousState: RequestFormState,
+  formData: FormData
+): Promise<RequestFormState> {
+  const failure = { error: "We couldn’t save your request. Please try again." }
+  if (
+    typeof roomId !== "string" ||
+    !isRoomId(roomId) ||
+    typeof requestId !== "string" ||
+    !isRoomId(requestId)
+  )
+    return failure
+
+  const { fields, ...errors } = parseRequestFields(formData)
+  if (!fields) return errors
+
+  try {
+    const supabase = await createClient({ canWriteCookies: true })
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser()
+    if (authError || !user)
+      return { error: "Please sign in to manage requests." }
+
+    // Room participation is enforced by RLS, and both IDs scope the update.
+    const { data, error } = await supabase
+      .from("movie_requests")
+      .update(fields)
+      .eq("id", requestId)
+      .eq("room_id", roomId)
+      .select("id")
+      .maybeSingle()
+    if (error) return failure
+    if (!data) return { error: "This request is no longer available." }
+  } catch {
+    return failure
+  }
+
+  revalidatePath(`/rooms/${roomId}`)
+  revalidatePath(`/rooms/${roomId}/history`)
   return { success: true }
 }
 

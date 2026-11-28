@@ -1,13 +1,20 @@
 "use client"
 
-import { Check, EllipsisVertical, ExternalLink, Trash2 } from "lucide-react"
-import { useState, useTransition } from "react"
+import {
+  Check,
+  EllipsisVertical,
+  ExternalLink,
+  Pencil,
+  Trash2,
+} from "lucide-react"
+import { useRef, useState, useTransition } from "react"
 
 import {
   deleteRequest,
   markRequestWatched,
 } from "@/app/rooms/[roomId]/requests-actions"
 import { MoviePoster } from "@/components/movies/movie-poster"
+import { EditRequestDialog } from "@/components/requests/edit-request-dialog"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -24,7 +31,9 @@ import type { MovieRequest, RequestActionResult } from "@/lib/requests/types"
 
 export function MovieRequestItem({ request }: { request: MovieRequest }) {
   const [error, setError] = useState<string>()
+  const [editing, setEditing] = useState(false)
   const [pending, startTransition] = useTransition()
+  const menuTrigger = useRef<HTMLButtonElement>(null)
 
   function manage(
     action: (roomId: string, requestId: string) => Promise<RequestActionResult>
@@ -65,6 +74,7 @@ export function MovieRequestItem({ request }: { request: MovieRequest }) {
           </Badge>
           <DropdownMenu>
             <DropdownMenuTrigger
+              ref={menuTrigger}
               render={<Button variant="secondary" size="icon-sm" />}
               disabled={pending}
               aria-label={`Options for ${request.title}`}
@@ -73,6 +83,17 @@ export function MovieRequestItem({ request }: { request: MovieRequest }) {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuGroup>
+                <DropdownMenuItem
+                  onClick={() => {
+                    setError(undefined)
+                    setEditing(true)
+                  }}
+                  disabled={pending}
+                  aria-haspopup="dialog"
+                >
+                  <Pencil aria-hidden="true" />
+                  Edit
+                </DropdownMenuItem>
                 {!request.watched_at && (
                   <DropdownMenuItem
                     onClick={() => manage(markRequestWatched)}
@@ -138,6 +159,13 @@ export function MovieRequestItem({ request }: { request: MovieRequest }) {
           </Alert>
         )}
       </ItemContent>
+      {editing && (
+        <EditRequestDialog
+          request={request}
+          onClose={() => setEditing(false)}
+          returnFocusRef={menuTrigger}
+        />
+      )}
     </Item>
   )
 }

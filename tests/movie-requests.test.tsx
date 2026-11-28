@@ -11,11 +11,18 @@ import {
 } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-const { markRequestWatched } = vi.hoisted(() => ({
-  markRequestWatched: vi.fn(),
-}))
+const { getRequestors, getRequestTags, markRequestWatched, updateRequest } =
+  vi.hoisted(() => ({
+    getRequestors: vi.fn(),
+    getRequestTags: vi.fn(),
+    markRequestWatched: vi.fn(),
+    updateRequest: vi.fn(),
+  }))
 vi.mock("@/app/rooms/[roomId]/requests-actions", () => ({
+  getRequestors,
+  getRequestTags,
   markRequestWatched,
+  updateRequest,
   deleteRequest: vi.fn(),
 }))
 
@@ -65,7 +72,10 @@ const requests: MovieRequest[] = [
 ]
 
 beforeEach(() => {
+  getRequestors.mockReset().mockResolvedValue({ names: ["Jamie", "Alex"] })
+  getRequestTags.mockReset().mockResolvedValue(["Christmas", "Halloween"])
   markRequestWatched.mockReset().mockResolvedValue({ success: true })
+  updateRequest.mockReset().mockResolvedValue({ success: true })
   vi.spyOn(Math, "random").mockReturnValue(0)
   vi.stubGlobal(
     "ResizeObserver",
@@ -93,6 +103,51 @@ function titles() {
     .getAllByRole("heading")
     .map((heading) => heading.textContent)
 }
+
+it("edits a request from its menu with prefilled fields and retains changes on a failed save", async () => {
+  updateRequest.mockResolvedValueOnce({ error: "Save unavailable" })
+  render(<MovieRequests requests={[{ ...requests[0], tags: ["Christmas"] }]} />)
+  const menu = screen.getByRole("button", { name: "Options for Interstellar" })
+
+  async function openEdit() {
+    fireEvent.click(menu)
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Edit" }))
+    return within(await screen.findByRole("dialog", { name: "Edit request" }))
+  }
+
+  const initial = await openEdit()
+  expect(
+    (initial.getByLabelText("Requestor name") as HTMLInputElement).value
+  ).toBe("Jamie")
+  expect(
+    initial.getByRole("button", { name: "Remove Christmas" })
+  ).toBeDefined()
+  fireEvent.click(initial.getByRole("button", { name: "Remove Christmas" }))
+  fireEvent.click(initial.getByRole("button", { name: "Cancel" }))
+  await waitFor(() => expect(document.activeElement).toBe(menu))
+  expect(updateRequest).not.toHaveBeenCalled()
+
+  const dialog = await openEdit()
+  fireEvent.change(dialog.getByLabelText("Requestor name"), {
+    target: { value: "Cameron" },
+  })
+  fireEvent.click(dialog.getByRole("button", { name: "Remove Christmas" }))
+  fireEvent.click(dialog.getByRole("button", { name: "Save changes" }))
+  expect((await dialog.findByRole("alert")).textContent).toBe(
+    "Save unavailable"
+  )
+  expect(
+    (dialog.getByLabelText("Requestor name") as HTMLInputElement).value
+  ).toBe("Cameron")
+  fireEvent.click(dialog.getByRole("button", { name: "Save changes" }))
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  expect(updateRequest).toHaveBeenCalledTimes(2)
+  for (const [roomId, requestId, , data] of updateRequest.mock.calls) {
+    expect([roomId, requestId]).toEqual(["room", "first"])
+    expect(data.get("requestor")).toBe("Cameron")
+    expect(data.getAll("tags")).toEqual([])
+  }
+})
 
 describe("request filters and random movie choice", () => {
   it("excludes the last requestor from random picks, including different casing, without hiding requests", async () => {

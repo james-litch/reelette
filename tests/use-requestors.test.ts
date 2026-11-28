@@ -10,7 +10,7 @@ vi.mock("@/components/rooms/room-realtime", () => ({
   useRoomRequestsVersion: () => realtime.version,
 }))
 
-import { useRequestors } from "@/app/rooms/[roomId]/search/use-requestors"
+import { useRequestors } from "@/components/requests/use-requestors"
 
 function deferred() {
   let resolve!: (result: { names: string[]; error?: string }) => void
