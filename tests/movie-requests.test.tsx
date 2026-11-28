@@ -331,7 +331,7 @@ describe("request filters and random movie choice", () => {
     const christmas = await screen.findByRole("menuitemcheckbox", {
       name: "Christmas",
     })
-    expect(screen.getAllByRole("menuitemcheckbox")).toHaveLength(3)
+    expect(screen.getAllByRole("menuitemcheckbox")).toHaveLength(4)
     fireEvent.click(christmas)
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" })
     expect(titles()).toEqual(["Interstellar (2014)", "Dune (2021)"])
@@ -351,6 +351,33 @@ describe("request filters and random movie choice", () => {
     expect(screen.getByText("No matching requests")).toBeDefined()
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }))
     expect(titles()).toHaveLength(3)
+  })
+
+  it("filters for untagged requests alone or alongside named tags", async () => {
+    const taggedRequests = [
+      { ...requests[0], tags: ["Christmas"] },
+      { ...requests[1], tags: [" ", "Halloween"] },
+    ]
+    const { rerender } = render(
+      <MovieRequests requests={[...taggedRequests, requests[2]]} />
+    )
+
+    await selectFilter("Filter by tags", "No tags")
+    expect(titles()).toEqual(["Dune (2021)"])
+    expect(
+      screen.getByRole("button", { name: "Filter by tags" }).textContent
+    ).toBe("No tags")
+
+    await selectFilter("Filter by tags", "Christmas")
+    expect(titles()).toEqual(["Interstellar (2014)", "Dune (2021)"])
+    await selectFilter("Filter by tags", "All tags")
+    expect(titles()).toHaveLength(3)
+
+    await selectFilter("Filter by tags", "No tags")
+    rerender(<MovieRequests requests={taggedRequests} />)
+    expect(screen.getByText("No matching requests")).toBeDefined()
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }))
+    expect(titles()).toHaveLength(2)
   })
 
   it("disables random selection for no matches and lets users clear filters", async () => {

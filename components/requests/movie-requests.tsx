@@ -17,6 +17,9 @@ import { FieldGroup } from "@/components/ui/field"
 import { ItemGroup } from "@/components/ui/item"
 import type { MovieRequest } from "@/lib/requests/types"
 
+// Named options always have a nonempty value.
+const NO_TAGS = ""
+
 function filterOptions(values: string[]) {
   const names = new Map<string, string>()
   for (const value of values) {
@@ -49,7 +52,10 @@ export function MovieRequests({
     requests.map((request) => request.requestor_name)
   )
   const genres = filterOptions(requests.flatMap((request) => request.genres))
-  const tags = filterOptions(requests.flatMap((request) => request.tags))
+  const tags = [
+    { value: NO_TAGS, label: "No tags" },
+    ...filterOptions(requests.flatMap((request) => request.tags)),
+  ]
   // A saved filter may disappear when its last request is watched or deleted.
   const activeRequestors = selectedRequestors.filter((name) =>
     requestors.some(({ value }) => value === name)
@@ -71,8 +77,12 @@ export function MovieRequests({
           activeGenres.includes(name.trim().toLowerCase())
         )) &&
       (!activeTags.length ||
-        request.tags.some((tag) =>
-          activeTags.includes(tag.trim().toLowerCase())
+        activeTags.some((selectedTag) =>
+          selectedTag === NO_TAGS
+            ? request.tags.every((tag) => !tag.trim())
+            : request.tags.some(
+                (tag) => tag.trim().toLowerCase() === selectedTag
+              )
         ))
   )
   const eligible = randomError
